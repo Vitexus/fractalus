@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mandelbrot WebGL Renderer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #1a1a1a;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        #canvas {
+            display: block;
+            margin: 0 auto;
+            border: 2px solid #333;
+            border-radius: 8px;
+            outline: none;
+        }
+        
+        #canvas:focus {
+            border-color: #4CAF50;
+            box-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
+        }
+        
+        .controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            background: #333;
+            border-radius: 5px;
+            text-align: center;
+        }
+        
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 0 5px;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        
+        #publishBtn {
+            background: #1DA1F2;
+        }
+        
+        #publishBtn:hover {
+            background: #0d8bd9;
+        }
+        
+        #cycleBtn {
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1, #f9ca24, #6c5ce7, #ff6b6b);
+            background-size: 400% 400%;
+            animation: rainbow 3s ease infinite;
+        }
+        
+        @keyframes rainbow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .info {
+            margin-top: 20px;
+            font-size: 12px;
+            color: #ccc;
+            text-align: center;
+        }
+        
+        input[type="range"] {
+            width: 100px;
+        }
+        
+        label {
+            color: white;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Mandelbrot WebGL Renderer</h1>
+        <canvas id="canvas" width="800" height="800" tabindex="0"></canvas>
+        
+        <div class="controls">
+            <button id="startBtn">Start Auto-Save (Every Minute)</button>
+            <button id="stopBtn" disabled>Stop Auto-Save</button>
+            <button id="screenshotBtn">Take Screenshot Now</button>
+            <button id="publishBtn">📤 Publish to Mastodon</button>
+            <button id="cycleBtn">🌈 Start Color Cycling</button>
+        </div>
+        
+        <div class="controls" style="margin-top: 10px;">
+            <label for="cycleSpeed">Cycle Speed:</label>
+            <input type="range" id="cycleSpeed" min="0.1" max="3" step="0.1" value="1" style="margin: 0 10px;">
+            <span id="speedValue">1.0x</span>
+        </div>
+        
+        <div class="status">
+            <div id="statusText">Ready to render</div>
+            <div id="timer"></div>
+        </div>
+        
+        <div class="info">
+            <p>WebGL Mandelbrot renderer with automatic SVG screenshot generation</p>
+            <p>Screenshots are saved every minute with random color palettes and zoom positions</p>
+            <p><strong>Color Rotation:</strong> Middle-click (rotate +30°) | Shift+Right-click (rotate -30°) | Arrow keys (±15°) | Shift+Arrows (±5°) | R (reset)</p>
+        </div>
+    </div>
+
+    <script src="mandelbrot-renderer.js"></script>
+</body>
+</html>

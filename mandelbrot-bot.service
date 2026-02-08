@@ -1,0 +1,19 @@
+# Systemd service file for Mandelbrot Mastodon Bot
+# Copy to ~/.config/systemd/user/mandelbrot-bot.service
+# Then run: systemctl --user enable mandelbrot-bot.service
+# And start with: systemctl --user start mandelbrot-bot.service
+
+[Unit]
+Description=Mandelbrot Mastodon Bot
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/fractalus
+ExecStart=%h/Projects/fractalus/venv/bin/python %h/Projects/fractalus/mastodon_bot.py
+Restart=always
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
