@@ -8,6 +8,17 @@ class MandelbrotRenderer {
         this.isColorCycling = false;
         this.colorCycleSpeed = 1.0;
         this.lastColorCycleTime = 0;
+        this.paletteChangeInterval = null;
+        
+        // Autopilot state
+        this.isAutopilot = false;
+        this.autopilotInterval = null;
+        this.autopilotStartTime = 0;
+        this.autopilotTarget = { x: 0, y: 0, zoom: 1 };
+        this.autopilotTransition = { duration: 0, elapsed: 0 };
+        
+        // Fullscreen state
+        this.isFullscreen = false;
         
         // Mandelbrot parameters
         this.zoom = 1.0;
@@ -155,16 +166,25 @@ class MandelbrotRenderer {
         const cycleBtn = document.getElementById('cycleBtn');
         const cycleSpeed = document.getElementById('cycleSpeed');
         const speedValue = document.getElementById('speedValue');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const autopilotBtn = document.getElementById('autopilotBtn');
         
         startBtn.addEventListener('click', () => this.startAutoSave());
         stopBtn.addEventListener('click', () => this.stopAutoSave());
         screenshotBtn.addEventListener('click', () => this.takeScreenshot());
         publishBtn.addEventListener('click', () => this.publishToMastodon());
         cycleBtn.addEventListener('click', () => this.toggleColorCycling());
+        fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        autopilotBtn.addEventListener('click', () => this.toggleAutopilot());
         
         cycleSpeed.addEventListener('input', (e) => {
             this.colorCycleSpeed = parseFloat(e.target.value);
             speedValue.textContent = `${this.colorCycleSpeed.toFixed(1)}x`;
+        });
+        
+        // Fullscreen change event listener
+        document.addEventListener('fullscreenchange', () => {
+            this.handleFullscreenChange();
         });
         
         // Keyboard controls for color rotation
@@ -190,6 +210,19 @@ class MandelbrotRenderer {
                         rotated = true;
                         this.updateStatus('Color palette reset');
                         break;
+                    case 'f':
+                    case 'F':
+                        // Toggle fullscreen with F key
+                        this.toggleFullscreen();
+                        e.preventDefault();
+                        return;
+                    case 'Escape':
+                        // Exit autopilot on escape
+                        if (this.isAutopilot) {
+                            this.toggleAutopilot();
+                            e.preventDefault();
+                        }
+                        return;
                 }
                 
                 if (rotated) {
@@ -202,64 +235,34 @@ class MandelbrotRenderer {
             }
         });
         
-        // Mouse interaction for zooming and panning
-        let isDragging = false;
-        let dragStart = { x: 0, y: 0 };
-        let lastCenter = { x: this.centerX, y: this.centerY };
+        // Mouse interaction for palette control only
+        let isPaletteChanging = false;
+        let paletteChangeInterval = null;
+        let paletteDirection = 0; // -1 for previous, +1 for next
+        const paletteStep = 25; // degrees per step
         
         this.canvas.addEventListener('mousedown', (e) => {
-            if (e.button === 0) { // Left mouse button - dragging
-                isDragging = true;
-                const rect = this.canvas.getBoundingClientRect();
-                dragStart.x = e.clientX - rect.left;
-                dragStart.y = e.clientY - rect.top;
-                lastCenter.x = this.centerX;
-                lastCenter.y = this.centerY;
-                this.canvas.style.cursor = 'grabbing';
-                e.preventDefault();
-            } else if (e.button === 1) { // Middle mouse button - rotate colors forward
-                this.colorOffset += 30; // Rotate by 30 degrees
-                this.colorOffset = this.colorOffset % 360;
-                this.render();
-                this.updateStatus(`Color palette rotated: ${Math.round(this.colorOffset)}°`);
-                e.preventDefault();
-            }
-        });
-        
-        this.canvas.addEventListener('mousemove', (e) => {
-            if (isDragging) {
-                const rect = this.canvas.getBoundingClientRect();
-                const currentX = e.clientX - rect.left;
-                const currentY = e.clientY - rect.top;
-                
-                // Calculate drag offset in screen coordinates
-                const deltaX = currentX - dragStart.x;
-                const deltaY = currentY - dragStart.y;
-                
-                // Convert to complex plane coordinates
-                const complexDeltaX = -deltaX / rect.width * 2 / this.zoom;
-                const complexDeltaY = deltaY / rect.height * 2 / this.zoom;
-                
-                this.centerX = lastCenter.x + complexDeltaX;
-                this.centerY = lastCenter.y + complexDeltaY;
-                
-                this.render();
-            } else {
-                // Change cursor on hover
-                this.canvas.style.cursor = 'grab';
+            e.preventDefault();
+            
+            if (e.button === 0) { // Left mouse button - previous palette
+                this.stepPalettePrevious();
+                paletteDirection = -1;
+                this.startContinuousPaletteChange();
+            } else if (e.button === 2) { // Right mouse button - next palette
+                this.stepPaletteNext();
+                paletteDirection = 1;
+                this.startContinuousPaletteChange();
             }
         });
         
         this.canvas.addEventListener('mouseup', (e) => {
-            if (e.button === 0) {
-                isDragging = false;
-                this.canvas.style.cursor = 'grab';
+            if (e.button === 0 || e.button === 2) {
+                this.stopContinuousPaletteChange();
             }
         });
         
         this.canvas.addEventListener('mouseleave', () => {
-            isDragging = false;
-            this.canvas.style.cursor = 'default';
+            this.stopContinuousPaletteChange();
         });
         
         // Focus canvas for keyboard input
@@ -267,49 +270,8 @@ class MandelbrotRenderer {
             this.canvas.focus();
         });
         
-        this.canvas.addEventListener('dblclick', (e) => {
-            e.preventDefault();
-            
-            if (e.shiftKey) {
-                // Shift + double-click = fine color rotation forward
-                this.colorOffset += 10;
-                this.colorOffset = this.colorOffset % 360;
-                this.render();
-                this.updateStatus(`Fine color rotation: ${Math.round(this.colorOffset)}°`);
-            } else if (e.ctrlKey) {
-                // Ctrl + double-click = fine color rotation backward
-                this.colorOffset -= 10;
-                if (this.colorOffset < 0) this.colorOffset += 360;
-                this.render();
-                this.updateStatus(`Fine color rotation: ${Math.round(this.colorOffset)}°`);
-            } else {
-                // Regular double-click = zoom in
-                const rect = this.canvas.getBoundingClientRect();
-                const x = (e.clientX - rect.left) / rect.width * 2 - 1;
-                const y = (e.clientY - rect.top) / rect.height * -2 + 1;
-                
-                this.centerX += x / this.zoom * 0.5;
-                this.centerY += y / this.zoom * 0.5;
-                this.zoom *= 2.0;
-                
-                this.render();
-            }
-        });
-        
         this.canvas.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            
-            if (e.shiftKey) {
-                // Shift + right click = rotate colors backward
-                this.colorOffset -= 30;
-                if (this.colorOffset < 0) this.colorOffset += 360;
-                this.render();
-                this.updateStatus(`Color palette rotated: ${Math.round(this.colorOffset)}°`);
-            } else {
-                // Regular right click = zoom out
-                this.zoom /= 2.0;
-                this.render();
-            }
+            e.preventDefault(); // Prevent context menu
         });
         
         // Mouse wheel zooming
@@ -432,18 +394,81 @@ class MandelbrotRenderer {
         this.randomizeParameters();
         this.render();
         setTimeout(() => {
-            this.takeScreenshot();
+            this.takeAutoScreenshot(); // Use auto version for scheduled saves
         }, 100); // Short delay to ensure render is complete
     }
     
-    takeScreenshot() {
+    // Automatic save without dialogs (for scheduled auto-saves)
+    takeAutoScreenshot() {
         try {
             const imageData = this.gl.readPixels(0, 0, this.canvas.width, this.canvas.height, this.gl.RGBA, this.gl.UNSIGNED_BYTE);
             const svg = this.convertToSVG(imageData);
             const metadata = this.getCurrentMetadata();
-            this.downloadSVG(svg);
-            this.downloadMetadata(metadata);
-            this.updateStatus(`Screenshot saved at ${new Date().toLocaleTimeString()}`);
+            
+            // Use traditional download without dialogs for auto-saves
+            this.downloadAutoSVG(svg);
+            this.downloadAutoMetadata(metadata);
+            
+            this.updateStatus(`Auto-screenshot saved at ${new Date().toLocaleTimeString()}`);
+        } catch (error) {
+            console.error('Auto-screenshot failed:', error);
+            this.updateStatus('Auto-screenshot failed - see console for details');
+        }
+    }
+    
+    // Traditional download without save dialog (for auto-saves)
+    downloadAutoSVG(svgContent) {
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `mandelbrot-${timestamp}.svg`;
+        
+        const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
+    }
+    
+    downloadAutoMetadata(metadata) {
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `mandelbrot-${timestamp}.json`;
+        
+        const jsonContent = JSON.stringify(metadata, null, 2);
+        const blob = new Blob([jsonContent], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
+    }
+    
+    async takeScreenshot() {
+        try {
+            const imageData = this.gl.readPixels(0, 0, this.canvas.width, this.canvas.height, this.gl.RGBA, this.gl.UNSIGNED_BYTE);
+            const svg = this.convertToSVG(imageData);
+            const metadata = this.getCurrentMetadata();
+            
+            // Download SVG and metadata with save dialogs
+            await this.downloadSVG(svg);
+            await this.downloadMetadata(metadata);
+            
+            this.updateStatus(`Screenshots ready - check save dialogs at ${new Date().toLocaleTimeString()}`);
         } catch (error) {
             console.error('Screenshot failed:', error);
             this.updateStatus('Screenshot failed - see console for details');
@@ -527,21 +552,50 @@ class MandelbrotRenderer {
         return rects;
     }
     
-    downloadSVG(svgContent) {
+    async downloadSVG(svgContent) {
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `mandelbrot-${timestamp}.svg`;
+        const suggestedFilename = `mandelbrot-${timestamp}.svg`;
         
+        // Try modern File System Access API first (shows save dialog)
+        if ('showSaveFilePicker' in window) {
+            try {
+                const fileHandle = await window.showSaveFilePicker({
+                    suggestedName: suggestedFilename,
+                    types: [{
+                        description: 'SVG files',
+                        accept: { 'image/svg+xml': ['.svg'] }
+                    }]
+                });
+                
+                const writable = await fileHandle.createWritable();
+                await writable.write(svgContent);
+                await writable.close();
+                
+                this.updateStatus(`SVG saved as ${fileHandle.name}`);
+                return;
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.warn('File System Access API failed:', error);
+                }
+                // Fall back to traditional method
+            }
+        }
+        
+        // Fallback method - should still show save dialog in most browsers
         const blob = new Blob([svgContent], { type: 'image/svg+xml' });
         const url = URL.createObjectURL(blob);
         
         const a = document.createElement('a');
         a.href = url;
-        a.download = filename;
+        a.download = suggestedFilename;
         a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
     }
     
     getCurrentMetadata() {
@@ -560,22 +614,51 @@ class MandelbrotRenderer {
         };
     }
     
-    downloadMetadata(metadata) {
+    async downloadMetadata(metadata) {
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `mandelbrot-${timestamp}.json`;
-        
+        const suggestedFilename = `mandelbrot-${timestamp}.json`;
         const jsonContent = JSON.stringify(metadata, null, 2);
+        
+        // Try modern File System Access API first (shows save dialog)
+        if ('showSaveFilePicker' in window) {
+            try {
+                const fileHandle = await window.showSaveFilePicker({
+                    suggestedName: suggestedFilename,
+                    types: [{
+                        description: 'JSON files',
+                        accept: { 'application/json': ['.json'] }
+                    }]
+                });
+                
+                const writable = await fileHandle.createWritable();
+                await writable.write(jsonContent);
+                await writable.close();
+                
+                this.updateStatus(`Metadata saved as ${fileHandle.name}`);
+                return;
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.warn('File System Access API failed:', error);
+                }
+                // Fall back to traditional method
+            }
+        }
+        
+        // Fallback method
         const blob = new Blob([jsonContent], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         
         const a = document.createElement('a');
         a.href = url;
-        a.download = filename;
+        a.download = suggestedFilename;
         a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
     }
     
     updateStatus(message) {
@@ -584,6 +667,9 @@ class MandelbrotRenderer {
     
     startAnimationLoop() {
         const animate = (currentTime) => {
+            let needsRender = false;
+            
+            // Color cycling animation
             if (this.isColorCycling) {
                 if (this.lastColorCycleTime === 0) {
                     this.lastColorCycleTime = currentTime;
@@ -596,6 +682,38 @@ class MandelbrotRenderer {
                 this.colorOffset += (deltaTime * this.colorCycleSpeed * 36) / 1000;
                 this.colorOffset = this.colorOffset % 360;
                 
+                needsRender = true;
+            }
+            
+            // Autopilot animation
+            if (this.isAutopilot && this.autopilotTransition.duration > 0) {
+                this.autopilotTransition.elapsed += 16.67; // ~60fps
+                const progress = Math.min(this.autopilotTransition.elapsed / this.autopilotTransition.duration, 1.0);
+                
+                // Smooth easing function
+                const easeInOut = progress < 0.5 
+                    ? 2 * progress * progress 
+                    : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+                
+                // Interpolate position and zoom
+                const startX = this.autopilotTransition.startX;
+                const startY = this.autopilotTransition.startY;
+                const startZoom = this.autopilotTransition.startZoom;
+                
+                this.centerX = startX + (this.autopilotTarget.x - startX) * easeInOut;
+                this.centerY = startY + (this.autopilotTarget.y - startY) * easeInOut;
+                this.zoom = startZoom * Math.pow(this.autopilotTarget.zoom / startZoom, easeInOut);
+                
+                needsRender = true;
+                
+                // Transition complete
+                if (progress >= 1.0) {
+                    this.autopilotTransition.duration = 0;
+                    this.scheduleNextAutopilotMove();
+                }
+            }
+            
+            if (needsRender) {
                 this.render();
             }
             
@@ -617,6 +735,210 @@ class MandelbrotRenderer {
             this.lastColorCycleTime = 0;
             cycleBtn.textContent = '⏸️ Stop Color Cycling';
             this.updateStatus('Color cycling started - enjoy the rainbow!');
+        }
+    }
+    
+    stepPalettePrevious() {
+        this.colorOffset -= 25;
+        if (this.colorOffset < 0) this.colorOffset += 360;
+        this.render();
+        this.updateStatus(`Palette step backward: ${Math.round(this.colorOffset)}°`);
+    }
+    
+    stepPaletteNext() {
+        this.colorOffset += 25;
+        this.colorOffset = this.colorOffset % 360;
+        this.render();
+        this.updateStatus(`Palette step forward: ${Math.round(this.colorOffset)}°`);
+    }
+    
+    startContinuousPaletteChange() {
+        if (this.paletteChangeInterval) return;
+        
+        this.paletteChangeInterval = setInterval(() => {
+            if (this.paletteDirection === -1) {
+                this.stepPalettePrevious();
+            } else if (this.paletteDirection === 1) {
+                this.stepPaletteNext();
+            }
+        }, 150); // Change palette every 150ms when held
+        
+        this.updateStatus('Continuous palette changing... (release to stop)');
+    }
+    
+    stopContinuousPaletteChange() {
+        if (this.paletteChangeInterval) {
+            clearInterval(this.paletteChangeInterval);
+            this.paletteChangeInterval = null;
+            this.paletteDirection = 0;
+            this.updateStatus(`Palette at ${Math.round(this.colorOffset)}° - use wheel to zoom`);
+        }
+    }
+    
+    toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            this.enterFullscreen();
+        } else {
+            this.exitFullscreen();
+        }
+    }
+    
+    async enterFullscreen() {
+        try {
+            await this.canvas.requestFullscreen();
+        } catch (error) {
+            console.warn('Fullscreen not supported:', error);
+            this.updateStatus('Fullscreen not supported in this browser');
+        }
+    }
+    
+    async exitFullscreen() {
+        try {
+            await document.exitFullscreen();
+        } catch (error) {
+            console.warn('Exit fullscreen failed:', error);
+        }
+    }
+    
+    handleFullscreenChange() {
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const isFullscreen = document.fullscreenElement !== null;
+        
+        if (isFullscreen) {
+            fullscreenBtn.textContent = '🗗 Exit Fullscreen';
+            // Resize canvas to full screen
+            this.canvas.width = window.screen.width;
+            this.canvas.height = window.screen.height;
+            this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+            this.updateStatus('Fullscreen mode activated - Press F or Esc to exit');
+        } else {
+            fullscreenBtn.textContent = '⛶ Fullscreen';
+            // Restore original size
+            this.canvas.width = 800;
+            this.canvas.height = 800;
+            this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+            this.updateStatus('Exited fullscreen mode');
+        }
+        
+        this.isFullscreen = isFullscreen;
+        this.render(); // Re-render with new dimensions
+    }
+    
+    toggleAutopilot() {
+        const autopilotBtn = document.getElementById('autopilotBtn');
+        
+        if (this.isAutopilot) {
+            this.isAutopilot = false;
+            if (this.autopilotInterval) {
+                clearInterval(this.autopilotInterval);
+                this.autopilotInterval = null;
+            }
+            this.autopilotTransition.duration = 0;
+            autopilotBtn.textContent = '🚁 Start Autopilot';
+            this.updateStatus('Autopilot stopped - manual control restored');
+        } else {
+            this.isAutopilot = true;
+            this.autopilotStartTime = Date.now();
+            autopilotBtn.textContent = '⏹️ Stop Autopilot';
+            this.updateStatus('Autopilot engaged - exploring automatically (Esc to stop)');
+            this.scheduleNextAutopilotMove();
+            
+            // Enable color cycling during autopilot if not already active
+            if (!this.isColorCycling) {
+                this.toggleColorCycling();
+            }
+        }
+    }
+    
+    scheduleNextAutopilotMove() {
+        if (!this.isAutopilot) return;
+        
+        // Random delay between moves (2-8 seconds)
+        const delay = 2000 + Math.random() * 6000;
+        
+        setTimeout(() => {
+            if (this.isAutopilot) {
+                this.executeAutopilotMove();
+            }
+        }, delay);
+    }
+    
+    executeAutopilotMove() {
+        if (!this.isAutopilot) return;
+        
+        // Store current state for transition
+        this.autopilotTransition.startX = this.centerX;
+        this.autopilotTransition.startY = this.centerY;
+        this.autopilotTransition.startZoom = this.zoom;
+        this.autopilotTransition.elapsed = 0;
+        
+        // Decide on move type
+        const moveType = Math.random();
+        
+        if (moveType < 0.6) {
+            // Zoom in to interesting area (60% chance)
+            this.planZoomInMove();
+        } else if (moveType < 0.8) {
+            // Explore nearby area (20% chance)
+            this.planExploreMove();
+        } else {
+            // Zoom out and find new area (20% chance)
+            this.planZoomOutMove();
+        }
+        
+        // Occasionally change color parameters
+        if (Math.random() < 0.3) {
+            this.colorOffset += (Math.random() - 0.5) * 120;
+            if (this.colorOffset < 0) this.colorOffset += 360;
+            this.colorOffset = this.colorOffset % 360;
+        }
+        
+        // Set transition duration (2-5 seconds)
+        this.autopilotTransition.duration = 2000 + Math.random() * 3000;
+    }
+    
+    planZoomInMove() {
+        // Zoom in 2-10x
+        const zoomMultiplier = 2 + Math.random() * 8;
+        this.autopilotTarget.zoom = this.zoom * zoomMultiplier;
+        
+        // Small random offset from current center
+        const offsetRange = 0.5 / this.zoom;
+        this.autopilotTarget.x = this.centerX + (Math.random() - 0.5) * offsetRange;
+        this.autopilotTarget.y = this.centerY + (Math.random() - 0.5) * offsetRange;
+    }
+    
+    planExploreMove() {
+        // Move to nearby area at similar zoom level
+        const offsetRange = 1.0 / this.zoom;
+        this.autopilotTarget.x = this.centerX + (Math.random() - 0.5) * offsetRange;
+        this.autopilotTarget.y = this.centerY + (Math.random() - 0.5) * offsetRange;
+        this.autopilotTarget.zoom = this.zoom * (0.8 + Math.random() * 0.4); // Slight zoom variation
+    }
+    
+    planZoomOutMove() {
+        // Zoom out and go to interesting coordinates
+        this.autopilotTarget.zoom = Math.max(1, this.zoom / (2 + Math.random() * 8));
+        
+        // Go to known interesting areas or random exploration
+        const interestingPoints = [
+            { x: -0.7, y: 0.0 },      // Main bulb edge
+            { x: 0.25, y: 0.0 },      // Period-2 bulb
+            { x: -0.12, y: 0.74 },    // Spiral area
+            { x: -0.8, y: 0.156 },    // Seahorse valley
+            { x: -0.16, y: 1.04 },    // Top spiral
+            { x: -1.25, y: 0.02 },    // Left edge detail
+        ];
+        
+        if (Math.random() < 0.7 && interestingPoints.length > 0) {
+            // Go to interesting point
+            const point = interestingPoints[Math.floor(Math.random() * interestingPoints.length)];
+            this.autopilotTarget.x = point.x + (Math.random() - 0.5) * 0.2;
+            this.autopilotTarget.y = point.y + (Math.random() - 0.5) * 0.2;
+        } else {
+            // Random exploration
+            this.autopilotTarget.x = (Math.random() - 0.5) * 3;
+            this.autopilotTarget.y = (Math.random() - 0.5) * 3;
         }
     }
     

@@ -36,6 +36,13 @@
             box-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
         }
         
+        #canvas:fullscreen {
+            width: 100vw;
+            height: 100vh;
+            border: none;
+            border-radius: 0;
+        }
+        
         .controls {
             margin-top: 20px;
             text-align: center;
@@ -83,6 +90,22 @@
             animation: rainbow 3s ease infinite;
         }
         
+        #fullscreenBtn {
+            background: #333;
+        }
+        
+        #fullscreenBtn:hover {
+            background: #555;
+        }
+        
+        #autopilotBtn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+        }
+        
+        #autopilotBtn:hover {
+            background: linear-gradient(45deg, #764ba2, #667eea);
+        }
+        
         @keyframes rainbow {
             0% { background-position: 0% 50%; }
             50% { background-position: 100% 50%; }
@@ -114,9 +137,11 @@
         <div class="controls">
             <button id="startBtn">Start Auto-Save (Every Minute)</button>
             <button id="stopBtn" disabled>Stop Auto-Save</button>
-            <button id="screenshotBtn">Take Screenshot Now</button>
+            <button id="screenshotBtn">📸 Take Screenshot (Choose Location)</button>
             <button id="publishBtn">📤 Publish to Mastodon</button>
             <button id="cycleBtn">🌈 Start Color Cycling</button>
+            <button id="fullscreenBtn">⛶ Fullscreen</button>
+            <button id="autopilotBtn">🚁 Start Autopilot</button>
         </div>
         
         <div class="controls" style="margin-top: 10px;">
@@ -132,8 +157,11 @@
         
         <div class="info">
             <p>WebGL Mandelbrot renderer with automatic SVG screenshot generation</p>
-            <p>Screenshots are saved every minute with random color palettes and zoom positions</p>
-            <p><strong>Color Rotation:</strong> Middle-click (rotate +30°) | Shift+Right-click (rotate -30°) | Arrow keys (±15°) | Shift+Arrows (±5°) | R (reset)</p>
+            <p><strong>Auto-saves:</strong> Go to Downloads folder automatically | <strong>Manual screenshots:</strong> Choose your own filename and location</p>
+            <p><strong>Navigation:</strong> Mouse wheel to zoom in/out at cursor position | F key for fullscreen</p>
+            <p><strong>Palette Control:</strong> Left mouse = previous palette | Right mouse = next palette | Hold = continuous change</p>
+            <p><strong>Autopilot:</strong> Automatic exploration with smart navigation to interesting fractal regions</p>
+            <p><strong>Keyboard:</strong> Arrow keys (±15°) | Shift+Arrows (±5°) | R (reset) | F (fullscreen) | Esc (stop autopilot)</p>
         </div>
     </div>
 

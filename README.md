@@ -5,9 +5,13 @@ A high-performance WebGL-based Mandelbrot set renderer that automatically genera
 ## Features
 
 - **WebGL Rendering**: Hardware-accelerated Mandelbrot set computation using GPU shaders
-- **Colorful Visualizations**: Dynamic HSV color palettes with randomized parameters
+- **Fullscreen Mode**: Immersive full-screen exploration with F key toggle
+- **Intelligent Autopilot**: Automatic exploration with smart navigation to interesting fractal regions
+- **Mouse Wheel Navigation**: Precise cursor-centered zooming with smooth control
+- **Dedicated Palette Control**: Left/right mouse buttons exclusively for color palette stepping
+- **Continuous Palette Cycling**: Hold mouse buttons for real-time palette animation
 - **Circular Color Cycling**: Smooth automatic color transitions creating rainbow effects
-- **Interactive Navigation**: Click & drag to pan, double-click to zoom, right-click to zoom out
+- **Keyboard Fine-Tuning**: Arrow keys for precise color adjustments with multiple step sizes
 - **Automatic Screenshots**: Captures and saves SVG files every minute automatically
 - **Mastodon Integration**: Automatically post screenshots to Mastodon with coordinates and parameters
 - **Direct Publishing**: One-click posting to Mastodon from the browser interface
@@ -40,24 +44,36 @@ Now you can use the **"📤 Publish to Mastodon"** button for instant posting!
 ## Interactive Controls
 
 ### Navigation
-- **Left Click & Drag**: Pan around the fractal smoothly
-- **Double-click**: Zoom in at clicked position
-- **Right Click**: Zoom out
 - **Mouse Wheel**: Zoom in/out centered on cursor position (scroll up = zoom in, scroll down = zoom out)
+- **⛶ Fullscreen**: Toggle full-screen mode for immersive exploration
+- **F Key**: Quick fullscreen toggle
+- **Escape**: Exit autopilot mode
 
-### Color Palette Rotation
-- **Middle Mouse Button**: Rotate colors forward (+30°)
-- **Shift + Right Click**: Rotate colors backward (-30°)
-- **Shift + Double-click**: Fine rotate forward (+10°)
-- **Ctrl + Double-click**: Fine rotate backward (-10°)
+### Color Palette Control
+- **Left Mouse Click**: Step to previous palette (-25°)
+- **Right Mouse Click**: Step to next palette (+25°)  
+- **Hold Left Mouse**: Continuously cycle backward through palettes
+- **Hold Right Mouse**: Continuously cycle forward through palettes
 - **Arrow Keys**: Left/Right arrows rotate colors (±15°)
 - **Shift + Arrow Keys**: Fine color rotation (±5°)
 - **R Key**: Reset color palette to default
 
+### Intelligent Autopilot
+- **🚁 Start Autopilot**: Begin automatic exploration mode
+- **Smart Navigation**: AI-driven movement to interesting fractal regions  
+- **Zoom Intelligence**: Automatically zooms into detailed boundary areas (60% of moves)
+- **Area Exploration**: Smooth transitions between different fractal regions (20% of moves)
+- **Strategic Zoom-Out**: Occasionally zooms out to discover new areas (20% of moves)
+- **Curated Locations**: Visits mathematically interesting points like seahorse valleys and spiral areas
+- **Color Integration**: Automatically enables color cycling during exploration
+- **Smooth Transitions**: 2-5 second animated movements with easing
+- **Random Timing**: 2-8 second intervals between moves for natural exploration
+- **Escape to Exit**: Press Esc key to stop autopilot and regain manual control
+
 ### Automation
-- **Start Auto-Save**: Begin automatic screenshot generation every 60 seconds
+- **Start Auto-Save**: Begin automatic screenshot generation every 60 seconds (saves to Downloads)
 - **Stop Auto-Save**: Stop the automatic process
-- **Take Screenshot Now**: Immediately capture and save current view
+- **📸 Take Screenshot (Choose Location)**: Manually capture with save dialog to choose filename and location
 - **📤 Publish to Mastodon**: Instantly post current view to Mastodon with coordinates
 - **🌈 Color Cycling**: Start/stop automatic color palette cycling
 - **Cycle Speed**: Adjust color cycling speed from 0.1x to 3.0x
